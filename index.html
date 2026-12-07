@@ -24,7 +24,7 @@
         <svg id="graph" preserveAspectRatio="none"></svg>
         <div id="controls">
           <button id="first">⏮</button><button id="prev">◀</button><button id="next">▶</button><button id="last">⏭</button>
-          <button id="flip">Flip</button><button id="newboard">New board</button>
+          <button id="flip">Flip</button><button id="newboard">New board</button><button id="openlib">Library</button>
         </div>
         <div id="analysis">
           <label>Depth <select id="depth"><option>12</option><option>14</option><option selected>16</option><option>18</option><option>20</option><option>22</option></select></label>
@@ -34,11 +34,16 @@
           <progress id="progress" hidden></progress>
           <label>I played <select id="side"><option value="">either side</option><option value="w">White</option><option value="b">Black</option></select></label>
           <button id="nextmistake">Next mistake</button>
+          <button id="save" title="Keep this analyzed game so it opens again without re-analyzing">Save</button>
         </div>
         <textarea id="pgn" placeholder="Paste a PGN here (chess.com: Share, then PGN)"></textarea>
         <button id="load">Load PGN</button>
         <div id="msg"></div>
       </div>
     </div>
+    <dialog id="library">
+      <div class="head"><b>Saved games</b><button id="closelib">Close</button></div>
+      <div id="libgames"></div>
+    </dialog>
   </body>
 </html>

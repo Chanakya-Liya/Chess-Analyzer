@@ -13,3 +13,11 @@ export interface MoveReview {
 export type Fact = { kind: string; [field: string]: unknown };
 export interface Progress { index: number; total: number; eval: PositionEval; review: MoveReview | null }
 export interface Resources { threads: number; hash_mb: number }
+// src-tauri/src/store.rs
+export interface SavedGame {
+  game: GameData; evals: PositionEval[]; reviews: MoveReview[]; user_color: "w" | "b" | null; analyzed_depth: number;
+}
+export interface GameSummary {
+  id: number; white: string | null; black: string | null; result: string | null; date: string | null;
+  user_color: "w" | "b" | null; analyzed_depth: number; blunders: number;
+}

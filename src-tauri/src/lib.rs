@@ -2,6 +2,7 @@ mod analysis;
 mod engine;
 mod explain;
 mod game;
+mod store;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -9,11 +10,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use analysis::MoveReview;
 use engine::{Engine, PositionEval};
 use game::{GameData, Ply};
+use store::{GameSummary, SavedGame};
+
+/// The saved-games database, opened at startup in the app data folder.
+struct Db(Mutex<rusqlite::Connection>);
+
+impl Db {
+    fn conn(&self) -> Result<std::sync::MutexGuard<'_, rusqlite::Connection>, String> {
+        self.0.lock().map_err(|_| "db lock poisoned".to_string())
+    }
+}
 
 #[derive(Default)]
 struct AppState {
@@ -191,10 +202,36 @@ fn cancel_analysis(state: State<AppState>) {
     state.cancel.store(true, Ordering::Relaxed);
 }
 
+#[tauri::command]
+fn save_game(db: State<Db>, saved: SavedGame) -> Result<(i64, bool), String> {
+    store::save(&mut *db.conn()?, &saved)
+}
+
+#[tauri::command]
+fn list_games(db: State<Db>) -> Result<Vec<GameSummary>, String> {
+    store::list(&*db.conn()?)
+}
+
+#[tauri::command]
+fn load_game(db: State<Db>, id: i64) -> Result<SavedGame, String> {
+    store::load(&*db.conn()?, id)
+}
+
+#[tauri::command]
+fn delete_game(db: State<Db>, id: i64) -> Result<(), String> {
+    store::delete(&*db.conn()?, id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            app.manage(Db(Mutex::new(store::open(&dir.join("games.db"))?)));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             parse_pgn,
             legal_dests,
@@ -202,7 +239,11 @@ pub fn run() {
             play_line,
             eval_position,
             analyze_game,
-            cancel_analysis
+            cancel_analysis,
+            save_game,
+            list_games,
+            load_game,
+            delete_game
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
