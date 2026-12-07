@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chess Coach</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div id="left">
+        <div id="evalbar"><div class="fill"></div><span class="label"></span></div>
+        <div id="boardwrap">
+          <div id="board" class="cg-wrap"></div>
+          <div id="promo" hidden>
+            <button data-p="q">♛</button><button data-p="r">♜</button><button data-p="b">♝</button><button data-p="n">♞</button>
+          </div>
+        </div>
+      </div>
+      <div id="right">
+        <div id="players"></div>
+        <div id="moves"></div>
+        <div id="coach"></div>
+        <svg id="graph" preserveAspectRatio="none"></svg>
+        <div id="controls">
+          <button id="first">⏮</button><button id="prev">◀</button><button id="next">▶</button><button id="last">⏭</button>
+          <button id="flip">Flip</button><button id="newboard">New board</button>
+        </div>
+        <div id="analysis">
+          <label>Depth <select id="depth"><option>12</option><option>14</option><option selected>16</option><option>18</option><option>20</option><option>22</option></select></label>
+          <button id="analyze">Analyze</button><button id="cancel" hidden>Cancel</button>
+          <progress id="progress" hidden></progress>
+          <label>I played <select id="side"><option value="">either side</option><option value="w">White</option><option value="b">Black</option></select></label>
+          <button id="nextmistake">Next mistake</button>
+        </div>
+        <textarea id="pgn" placeholder="Paste a PGN here (chess.com: Share, then PGN)"></textarea>
+        <button id="load">Load PGN</button>
+        <div id="msg"></div>
+      </div>
+    </div>
+  </body>
+</html>

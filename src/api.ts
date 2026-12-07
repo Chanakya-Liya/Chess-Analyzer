@@ -1,0 +1,14 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { GameData, Ply, PositionEval, Progress } from "./types";
+
+export const parsePgn = (pgn: string) => invoke<GameData>("parse_pgn", { pgn });
+export const legalDests = (fen: string) => invoke<Record<string, string[]>>("legal_dests", { fen });
+export const playMove = (fen: string, uci: string) => invoke<Ply>("play_move", { fen, uci });
+export const evalPosition = (fen: string) => invoke<PositionEval>("eval_position", { fen });
+export const analyzeGame = (game: GameData, depth: number) => invoke<void>("analyze_game", { game, depth });
+export const cancelAnalysis = () => invoke<void>("cancel_analysis");
+
+export const onProgress = (f: (p: Progress) => void) => listen<Progress>("analysis-progress", (e) => f(e.payload));
+export const onEnd = (event: "analysis-done" | "analysis-cancelled" | "analysis-error", f: (msg: string) => void) =>
+  listen<string | null>(event, (e) => f(String(e.payload ?? "")));
