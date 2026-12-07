@@ -1,0 +1,6 @@
+[Event "Beginner-style test game (made up)"]
+[White "white"]
+[Black "black"]
+[Result "*"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Nc3 Nf6 5. d3 h6 6. Be3 Bxe3 7. fxe3 d6 8. O-O Bg4 9. h3 Bh5 10. g4 Bg6 11. Nh4 Nxg4 12. hxg4 Qxh4 13. Qf3 Qxg4+ 14. Qg3 Qxg3+ 15. Kh1 Qxe3 16. Rf3 Qg1+ *

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use shakmaty::{Chess, Position};
 
 use crate::engine::{PositionEval, Score};
+use crate::explain::{self, Fact};
 use crate::game::{self, GameData};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -24,6 +25,8 @@ pub struct MoveReview {
     pub win_after: f32,
     pub class: MoveClass,
     pub eval_after: Score,
+    pub facts: Vec<Fact>,
+    pub text: String,
 }
 
 // Tunable thresholds, in win% points lost.
@@ -56,7 +59,7 @@ fn white_win(eval: &PositionEval, white_to_move: bool) -> f32 {
     }
 }
 
-fn mate_for(score: Score, white: bool) -> bool {
+pub fn mate_for(score: Score, white: bool) -> bool {
     matches!(score, Score::Mate(n) if (n > 0) == white && n != 0)
 }
 
@@ -98,6 +101,7 @@ pub fn review_ply(game: &GameData, evals: &[PositionEval], i: usize) -> MoveRevi
         game::position(&ply.fen_before).is_ok_and(|p: Chess| p.legal_moves().len() == 1);
     let (class, win_before, win_after) =
         classify(&evals[i], &evals[i + 1], &ply.uci, ply.white, only_move);
+    let (facts, text) = explain::explain(ply, &evals[i], &evals[i + 1], class);
     MoveReview {
         ply: i,
         played_san: ply.san.clone(),
@@ -110,6 +114,8 @@ pub fn review_ply(game: &GameData, evals: &[PositionEval], i: usize) -> MoveRevi
         win_after,
         class,
         eval_after: evals[i + 1].score,
+        facts,
+        text,
     }
 }
 
@@ -223,5 +229,48 @@ mod tests {
         assert_eq!(r.class, MoveClass::Blunder);
         assert_eq!(evals[4].best_uci.as_deref(), Some("f3h4"));
         assert_eq!(review_ply(&game, &evals, 0).class, MoveClass::Best);
+    }
+
+    /// Prints every review of the beginner fixtures with the real engine:
+    /// STOCKFISH=path cargo test explain_fixture_games -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn explain_fixture_games() {
+        use crate::engine::Engine;
+        use std::sync::atomic::AtomicBool;
+        let mut engine =
+            Engine::spawn(std::path::Path::new(&std::env::var("STOCKFISH").unwrap())).unwrap();
+        let no = AtomicBool::new(false);
+        for name in [
+            "real_scotch.pgn",
+            "beginner.pgn",
+            "beginner2.pgn",
+            "hanging_queen.pgn",
+        ] {
+            let game = game::parse_pgn(
+                &std::fs::read_to_string(format!("tests/fixtures/{name}")).unwrap(),
+            )
+            .unwrap();
+            let mut fens = vec![game.start_fen.clone()];
+            fens.extend(game.plies.iter().map(|p| p.fen_after.clone()));
+            let evals: Vec<_> = fens
+                .iter()
+                .map(|f| engine.evaluate(f, 16, &no).unwrap())
+                .collect();
+            println!("== {name}");
+            for i in 0..game.plies.len() {
+                let r = review_ply(&game, &evals, i);
+                println!(
+                    "{}{} {} [{:?}] {}\n    after: {:?} {:?}",
+                    i / 2 + 1,
+                    if i % 2 == 0 { "." } else { "..." },
+                    r.played_san,
+                    r.class,
+                    r.text,
+                    evals[i + 1].score,
+                    evals[i + 1].pv.iter().take(6).collect::<Vec<_>>()
+                );
+            }
+        }
     }
 }

@@ -3,7 +3,7 @@ import { createBoard, showArrows, showPosition } from "./board";
 import { renderEvalBar } from "./evalbar";
 import { renderGraph } from "./graph";
 import { BADGE, renderMoveList } from "./movelist";
-import type { GameData, MoveReview, PositionEval } from "./types";
+import type { GameData, MoveReview, Ply, PositionEval } from "./types";
 import "./style.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -17,11 +17,27 @@ let reviews: (MoveReview | undefined)[] = [];
 let analyzing = false;
 let pendingPromo: string | null = null;
 let renderToken = 0;
+let lineTimer = 0; // set while "Show line" is animating an engine line
 
 const board = createBoard($("board"), (uci, promo) => {
   if (!promo) return void playManual(uci);
   pendingPromo = uci;
   $("promo").hidden = false;
+});
+
+// Engine settings: depth, CPU threads and RAM, remembered between runs.
+const cores = navigator.hardwareConcurrency || 2;
+$("threads").innerHTML = Array.from({ length: cores }, (_, i) => `<option>${i + 1}</option>`).join("");
+$<HTMLSelectElement>("threads").value = String(Math.min(4, Math.max(1, Math.floor(cores / 2))));
+for (const id of ["depth", "threads", "hash"]) {
+  const sel = $<HTMLSelectElement>(id);
+  const saved = localStorage.getItem(id);
+  if (saved && [...sel.options].some((o) => o.value === saved)) sel.value = saved;
+  sel.onchange = () => localStorage.setItem(id, sel.value);
+}
+const resources = () => ({
+  threads: Number($<HTMLSelectElement>("threads").value),
+  hash_mb: Number($<HTMLSelectElement>("hash").value),
 });
 
 const fenAt = (pos: number) => (pos === 0 ? game.start_fen : game.plies[pos - 1].fen_after);
@@ -32,6 +48,8 @@ const say = (text: string, error = false) => {
 
 async function render() {
   const token = ++renderToken;
+  clearInterval(lineTimer); // any re-render ends a "Show line" animation
+  lineTimer = 0;
   const fen = fenAt(cur);
   const played = cur > 0 ? game.plies[cur - 1] : undefined;
   showPosition(board, fen, played?.uci, {});
@@ -45,17 +63,47 @@ async function render() {
   $("players").textContent = ["White", "Black"].map((c) => game.headers.find(([k]) => k === c)?.[1]).filter(Boolean).join(" vs ");
   if (!evals[cur] && !analyzing) {
     // Live eval for manual play and unanalyzed games.
-    api.evalPosition(fen).then((e) => token === renderToken && renderEvalBar($("evalbar"), e)).catch(() => {});
+    api.evalPosition(fen, resources()).then((e) => token === renderToken && renderEvalBar($("evalbar"), e)).catch(() => {});
   }
 }
 
 function renderCoach(r: MoveReview | undefined) {
   if (!r) return void ($("coach").textContent = cur === 0 ? "" : "Press Analyze to review this game.");
   const b = BADGE[r.class];
-  const best = r.class === "Best" ? "" : r.best_san ? ` The engine preferred ${r.best_san}.` : "";
-  $("coach").innerHTML = `<span class="badge ${b.css}">${b.sym}</span> <b>${r.played_san}</b> is ${b.phrase}.${best} ` +
-    `Your winning chances went from ${r.win_before.toFixed(0)}% to ${r.win_after.toFixed(0)}%.`;
+  // Missed chances and good moves: show the engine's best line. Mistakes: show how the opponent punishes it.
+  const kind = r.facts[0]?.kind ?? "";
+  const best = ["Best", "Good"].includes(r.class) || kind.startsWith("Missed") || kind === "BetterMove";
+  const [fen, pv] = best ? [fenAt(cur - 1), evals[cur - 1]?.pv] : [fenAt(cur), evals[cur]?.pv];
+  $("coach").innerHTML = `<span class="badge ${b.css}">${b.sym}</span> <b>${r.played_san}</b> is ${b.phrase}. ${r.text}` +
+    `<div class="sub">Your winning chances went from ${r.win_before.toFixed(0)}% to ${r.win_after.toFixed(0)}%.</div>` +
+    (pv?.length ? `<button id="showline">${best ? "Show best line" : "Show opponent's best reply"}</button> <span id="line"></span>` : "");
+  if (pv?.length) $("showline").onclick = () => (lineTimer ? stopLine() : showLine(fen, pv));
 }
+
+/** Plays an engine line on the board, read-only, then returns to the game. */
+async function showLine(fen: string, pv: string[]) {
+  let plies: Ply[];
+  try {
+    plies = await api.playLine(fen, pv);
+  } catch (e) {
+    return say(String(e), true);
+  }
+  $("showline").textContent = "Stop";
+  board.setAutoShapes([]);
+  showPosition(board, fen, undefined, {});
+  let k = 0;
+  lineTimer = window.setInterval(() => {
+    if (k >= plies.length) return stopLine();
+    const p = plies[k++];
+    showPosition(board, p.fen_after, p.uci, {});
+    $("line").textContent = plies.slice(0, k).map((q, i) => {
+      const n = q.fen_before.split(" ")[5];
+      return q.white ? `${n}. ${q.san}` : i === 0 ? `${n}... ${q.san}` : q.san;
+    }).join(" ");
+  }, 900);
+}
+
+const stopLine = () => render();
 
 function goto(pos: number) {
   cur = Math.max(0, Math.min(game.plies.length, pos));
@@ -103,7 +151,7 @@ async function analyze() {
   resetAnalysis();
   setAnalyzing(true);
   say("");
-  await api.analyzeGame(game, Number($<HTMLSelectElement>("depth").value));
+  await api.analyzeGame(game, Number($<HTMLSelectElement>("depth").value), resources());
   render();
 }
 
@@ -124,7 +172,7 @@ api.onProgress((p) => {
   if (p.review) reviews[p.review.ply] = p.review;
   progress.max = p.total;
   progress.value = p.index + 1;
-  render();
+  if (!lineTimer) render();
 });
 api.onEnd("analysis-done", () => { setAnalyzing(false); say("Analysis finished."); });
 api.onEnd("analysis-cancelled", () => { setAnalyzing(false); say("Analysis cancelled."); });

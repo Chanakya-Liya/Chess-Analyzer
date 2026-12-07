@@ -28,6 +28,8 @@
         </div>
         <div id="analysis">
           <label>Depth <select id="depth"><option>12</option><option>14</option><option selected>16</option><option>18</option><option>20</option><option>22</option></select></label>
+          <label title="More threads analyze faster but make your PC busier">CPU <select id="threads"></select></label>
+          <label title="Stockfish's memory table. More helps a little at high depth">RAM <select id="hash"><option value="16">16 MB</option><option value="64" selected>64 MB</option><option value="256">256 MB</option><option value="512">512 MB</option><option value="1024">1 GB</option></select></label>
           <button id="analyze">Analyze</button><button id="cancel" hidden>Cancel</button>
           <progress id="progress" hidden></progress>
           <label>I played <select id="side"><option value="">either side</option><option value="w">White</option><option value="b">Black</option></select></label>

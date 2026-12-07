@@ -7,5 +7,9 @@ export type MoveClass = "Best" | "Good" | "Inaccuracy" | "Mistake" | "Blunder" |
 export interface MoveReview {
   ply: number; played_san: string; best_san: string | null; best_uci: string | null;
   win_before: number; win_after: number; class: MoveClass; eval_after: Score;
+  facts: Fact[]; text: string;
 }
+// One of the Rust `Fact` variants (src-tauri/src/explain.rs); only `kind` is read here.
+export type Fact = { kind: string; [field: string]: unknown };
 export interface Progress { index: number; total: number; eval: PositionEval; review: MoveReview | null }
+export interface Resources { threads: number; hash_mb: number }
