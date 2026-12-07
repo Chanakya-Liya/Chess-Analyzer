@@ -137,6 +137,36 @@ pub fn parse_pgn(pgn: &str) -> Result<GameData, String> {
     })
 }
 
+/// Writes the game back as PGN (headers and moves only), so `parse_pgn` can read it again.
+pub fn to_pgn(game: &GameData) -> String {
+    let mut out = String::new();
+    let mut headers = game.headers.clone();
+    if game.start_fen != fen_of(&Chess::default()) && !headers.iter().any(|(k, _)| k == "FEN") {
+        headers.push(("SetUp".into(), "1".into()));
+        headers.push(("FEN".into(), game.start_fen.clone()));
+    }
+    for (k, v) in &headers {
+        let v = v.replace('\\', "\\\\").replace('"', "\\\"");
+        out += &format!("[{k} \"{v}\"]\n");
+    }
+    out.push('\n');
+    for (i, p) in game.plies.iter().enumerate() {
+        let n = p.fen_before.split(' ').nth(5).unwrap_or("1");
+        if p.white {
+            out += &format!("{n}. ");
+        } else if i == 0 {
+            out += &format!("{n}... ");
+        }
+        out += &p.san;
+        out.push(' ');
+    }
+    let result = headers
+        .iter()
+        .find(|(k, _)| k == "Result")
+        .map_or("*", |(_, v)| v.as_str());
+    out + result + "\n"
+}
+
 /// from-square -> to-squares, the shape chessground's `movable.dests` wants.
 pub fn legal_dests(fen: &str) -> Result<HashMap<String, Vec<String>>, String> {
     let pos = position(fen)?;

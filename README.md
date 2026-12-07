@@ -2,7 +2,7 @@
 
 A local, offline desktop app that analyzes your chess games with Stockfish. Built with Tauri 2 (Rust + system webview), vanilla TypeScript and [chessground](https://github.com/lichess-org/chessground). Licensed GPL-3.0-or-later (see `THIRD_PARTY.md`).
 
-**Status: phases 0 to 3 of the build plan.** Load a PGN or play moves by hand, get an eval bar, run a whole-game analysis, see each move classified (Best, Good, Inaccuracy, Mistake, Blunder, Missed win), an eval graph and best-move arrows. Written explanations (phase 4), saving games, an optional local LLM, chess.com import and packaging are still to do.
+**Status: phases 0 to 5 of the build plan.** Load a PGN or play moves by hand, get an eval bar, run a whole-game analysis, see each move classified (Best, Good, Inaccuracy, Mistake, Blunder, Missed win) and explained in plain words, an eval graph and best-move arrows. Analyzed games can be saved to a local library and reopened without re-analyzing. An optional local LLM, chess.com import and packaging are still to do.
 
 ## Setup
 
@@ -57,6 +57,9 @@ cd .. && npx tsc --noEmit
 6. A broken PGN shows a readable error.
 7. Select an analyzed move: the coach panel explains it in plain words (for example "Your queen on g4 is left unprotected"). "Show best line" / "Show opponent's best reply" plays the engine line on the board, then returns; Stop or any navigation ends it early.
 8. CPU and RAM pickers next to Depth change how many threads and how much hash memory Stockfish uses; the choice (and depth) is remembered after restarting the app.
+9. Analyze a game, set "I played", press Save. Library lists it (date, opponent, result, your blunders, depth). Close the app, reopen it, open the game from Library: badges, graph, eval bar, coach text and Show line are the same as before, with no analysis run. Saving the same game again replaces the old save. Delete removes it.
+
+Saved games live in `games.db` (SQLite) in the app data folder: `%APPDATA%\com.chesscoach.app\` on Windows, `~/.local/share/com.chesscoach.app/` on Linux. Delete that file to start an empty library.
 
 ## Measured
 

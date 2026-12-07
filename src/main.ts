@@ -3,7 +3,7 @@ import { createBoard, showArrows, showPosition } from "./board";
 import { renderEvalBar } from "./evalbar";
 import { renderGraph } from "./graph";
 import { BADGE, renderMoveList } from "./movelist";
-import type { GameData, MoveReview, Ply, PositionEval } from "./types";
+import type { GameData, GameSummary, MoveReview, Ply, PositionEval } from "./types";
 import "./style.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -15,6 +15,7 @@ let cur = 0;
 let evals: (PositionEval | undefined)[] = [];
 let reviews: (MoveReview | undefined)[] = [];
 let analyzing = false;
+let analyzedDepth = 0; // depth of the analysis in `evals`/`reviews`, stored with saved games
 let pendingPromo: string | null = null;
 let renderToken = 0;
 let lineTimer = 0; // set while "Show line" is animating an engine line
@@ -149,6 +150,7 @@ function setAnalyzing(on: boolean) {
 async function analyze() {
   if (!game.plies.length) return say("Load a PGN or play some moves first.", true);
   resetAnalysis();
+  analyzedDepth = Number($<HTMLSelectElement>("depth").value);
   setAnalyzing(true);
   say("");
   await api.analyzeGame(game, Number($<HTMLSelectElement>("depth").value), resources());
@@ -164,6 +166,78 @@ function nextMistake() {
   }
   say("No more mistakes found after this move.");
 }
+
+async function saveGame() {
+  const n = game.plies.length;
+  if (analyzing || !n || reviews.filter(Boolean).length < n) return say("Analyze the whole game before saving it.", true);
+  const side = $<HTMLSelectElement>("side").value;
+  try {
+    const [, replaced] = await api.saveGame({
+      game, evals: evals as PositionEval[], reviews: reviews as MoveReview[],
+      user_color: side === "w" || side === "b" ? side : null, analyzed_depth: analyzedDepth,
+    });
+    say(replaced ? "Saved (replaced the earlier save of this game)." : "Saved to your library.");
+  } catch (e) {
+    say(String(e), true);
+  }
+}
+
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function gameRow(g: GameSummary) {
+  const them = g.user_color === "b" ? g.white : g.black;
+  const who = g.user_color ? `vs ${them ?? "?"}` : `${g.white ?? "?"} vs ${g.black ?? "?"}`;
+  const won = g.user_color === "w" ? "1-0" : "0-1";
+  const outcome = !g.user_color || !g.result || g.result === "*" ? g.result ?? ""
+    : g.result === won ? "Won" : g.result.startsWith("1/2") ? "Draw" : "Lost";
+  const blunders = `${g.blunders} blunder${g.blunders === 1 ? "" : "s"}`;
+  return `<div class="game" data-id="${g.id}">
+    <span class="meta">${esc(g.date ?? "")}</span><span class="who">${esc(who)}</span>
+    <span>${esc(outcome)}</span><span class="meta">${blunders} · depth ${g.analyzed_depth}</span>
+    <button data-del="${g.id}">Delete</button></div>`;
+}
+
+async function openLibrary() {
+  try {
+    const games = await api.listGames();
+    $("libgames").innerHTML = games.length ? games.map(gameRow).join("") : "No saved games yet. Analyze a game, then press Save.";
+    $<HTMLDialogElement>("library").open || $<HTMLDialogElement>("library").showModal();
+  } catch (e) {
+    say(String(e), true);
+  }
+}
+
+async function openSaved(id: number) {
+  if (analyzing) await api.cancelAnalysis();
+  try {
+    const s = await api.loadGame(id);
+    game = s.game;
+    evals = s.evals;
+    reviews = s.reviews;
+    analyzedDepth = s.analyzed_depth;
+    $<HTMLSelectElement>("side").value = s.user_color ?? "";
+    cur = 0;
+    $<HTMLDialogElement>("library").close();
+    say(`Opened saved game (analyzed at depth ${s.analyzed_depth}).`);
+  } catch (e) {
+    say(String(e), true);
+  }
+  render();
+}
+
+$("libgames").onclick = async (e) => {
+  const t = e.target as HTMLElement;
+  if (t.dataset.del) {
+    if (!confirm("Delete this saved game?")) return;
+    await api.deleteGame(Number(t.dataset.del)).catch((err) => say(String(err), true));
+    return openLibrary();
+  }
+  const id = t.closest<HTMLElement>("[data-id]")?.dataset.id;
+  if (id) openSaved(Number(id));
+};
+$("openlib").onclick = openLibrary;
+$("closelib").onclick = () => $<HTMLDialogElement>("library").close();
+$("save").onclick = saveGame;
 
 // Wiring
 const progress = $<HTMLProgressElement>("progress");
