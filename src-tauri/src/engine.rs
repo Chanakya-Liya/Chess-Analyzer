@@ -26,10 +26,18 @@ pub struct PositionEval {
     pub depth: u8,
 }
 
+/// Half the cores, at most 4: leaves the PC usable while analyzing.
+pub fn default_threads() -> u32 {
+    std::thread::available_parallelism()
+        .map_or(1, |n| n.get() as u32 / 2)
+        .clamp(1, 4)
+}
+
 pub struct Engine {
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
+    opts: (u32, u32), // (threads, hash MB) currently set
 }
 
 impl Engine {
@@ -52,18 +60,25 @@ impl Engine {
             child,
             stdin,
             stdout,
+            opts: (0, 0),
         };
-
-        let threads = std::thread::available_parallelism()
-            .map_or(1, |n| n.get() / 2)
-            .clamp(1, 4);
         engine.send("uci")?;
         engine.wait_for("uciok")?;
-        engine.send(&format!("setoption name Threads value {threads}"))?;
-        engine.send("setoption name Hash value 64")?;
-        engine.send("isready")?;
-        engine.wait_for("readyok")?;
+        engine.configure(default_threads(), 64)?;
         Ok(engine)
+    }
+
+    /// Sets CPU threads and hash size (MB), only if they changed. Call between searches.
+    pub fn configure(&mut self, threads: u32, hash_mb: u32) -> Result<(), String> {
+        if self.opts == (threads, hash_mb) {
+            return Ok(());
+        }
+        self.send(&format!("setoption name Threads value {threads}"))?;
+        self.send(&format!("setoption name Hash value {hash_mb}"))?;
+        self.send("isready")?;
+        self.wait_for("readyok")?;
+        self.opts = (threads, hash_mb);
+        Ok(())
     }
 
     fn send(&mut self, cmd: &str) -> Result<(), String> {

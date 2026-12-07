@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
 use analysis::MoveReview;
@@ -37,17 +37,47 @@ fn search(
     slot: &Mutex<Option<Engine>>,
     fen: &str,
     depth: u8,
+    res: Resources,
     cancel: &AtomicBool,
 ) -> Result<PositionEval, String> {
     let mut guard = slot.lock().map_err(|_| "engine lock poisoned")?;
     if guard.is_none() {
         *guard = Some(Engine::spawn(&engine_path()?)?);
     }
-    let result = guard.as_mut().unwrap().evaluate(fen, depth, cancel);
+    let engine = guard.as_mut().unwrap();
+    let result = engine
+        .configure(res.threads, res.hash_mb)
+        .and_then(|_| engine.evaluate(fen, depth, cancel));
     if matches!(&result, Err(e) if e != "cancelled" && e.contains("Stockfish")) {
         *guard = None;
     }
     result
+}
+
+/// How much CPU and RAM Stockfish may use, chosen in the app.
+#[derive(Deserialize, Clone, Copy)]
+struct Resources {
+    threads: u32,
+    hash_mb: u32,
+}
+
+impl Resources {
+    fn clamped(self) -> Self {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
+        Resources {
+            threads: self.threads.clamp(1, cores),
+            hash_mb: self.hash_mb.clamp(16, 1024),
+        }
+    }
+}
+
+impl Default for Resources {
+    fn default() -> Self {
+        Resources {
+            threads: engine::default_threads(),
+            hash_mb: 64,
+        }
+    }
 }
 
 #[tauri::command]
@@ -84,10 +114,12 @@ async fn eval_position(
     state: State<'_, AppState>,
     fen: String,
     depth: Option<u8>,
+    resources: Option<Resources>,
 ) -> Result<PositionEval, String> {
     let (engine, cancel) = (state.engine.clone(), Arc::new(AtomicBool::new(false)));
+    let res = resources.unwrap_or_default().clamped();
     tauri::async_runtime::spawn_blocking(move || {
-        search(&engine, &fen, depth.unwrap_or(14), &cancel)
+        search(&engine, &fen, depth.unwrap_or(14), res, &cancel)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -102,7 +134,14 @@ struct Progress {
 }
 
 #[tauri::command]
-fn analyze_game(app: AppHandle, state: State<AppState>, game: GameData, depth: Option<u8>) {
+fn analyze_game(
+    app: AppHandle,
+    state: State<AppState>,
+    game: GameData,
+    depth: Option<u8>,
+    resources: Option<Resources>,
+) {
+    let res = resources.unwrap_or_default().clamped();
     let (engine, cancel) = (state.engine.clone(), state.cancel.clone());
     cancel.store(false, Ordering::Relaxed);
     let depth = depth.unwrap_or(16).clamp(8, 24);
@@ -119,7 +158,7 @@ fn analyze_game(app: AppHandle, state: State<AppState>, game: GameData, depth: O
             let _ = app.emit("analysis-error", e);
         }
         for (i, fen) in fens.iter().enumerate() {
-            match search(&engine, fen, depth, &cancel) {
+            match search(&engine, fen, depth, res, &cancel) {
                 Ok(eval) => {
                     evals.push(eval.clone());
                     let review = (i > 0).then(|| analysis::review_ply(&game, &evals, i - 1));

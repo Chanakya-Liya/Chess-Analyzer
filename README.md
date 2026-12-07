@@ -56,6 +56,7 @@ cd .. && npx tsc --noEmit
 5. Select a mistake: green arrow is the engine's best move, red arrow the move played. Click the graph to jump. "Next mistake" jumps to the next Mistake/Blunder/Missed win.
 6. A broken PGN shows a readable error.
 7. Select an analyzed move: the coach panel explains it in plain words (for example "Your queen on g4 is left unprotected"). "Show best line" / "Show opponent's best reply" plays the engine line on the board, then returns; Stop or any navigation ends it early.
+8. CPU and RAM pickers next to Depth change how many threads and how much hash memory Stockfish uses; the choice (and depth) is remembered after restarting the app.
 
 ## Measured
 

@@ -12,3 +12,4 @@ export interface MoveReview {
 // One of the Rust `Fact` variants (src-tauri/src/explain.rs); only `kind` is read here.
 export type Fact = { kind: string; [field: string]: unknown };
 export interface Progress { index: number; total: number; eval: PositionEval; review: MoveReview | null }
+export interface Resources { threads: number; hash_mb: number }

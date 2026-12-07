@@ -25,6 +25,21 @@ const board = createBoard($("board"), (uci, promo) => {
   $("promo").hidden = false;
 });
 
+// Engine settings: depth, CPU threads and RAM, remembered between runs.
+const cores = navigator.hardwareConcurrency || 2;
+$("threads").innerHTML = Array.from({ length: cores }, (_, i) => `<option>${i + 1}</option>`).join("");
+$<HTMLSelectElement>("threads").value = String(Math.min(4, Math.max(1, Math.floor(cores / 2))));
+for (const id of ["depth", "threads", "hash"]) {
+  const sel = $<HTMLSelectElement>(id);
+  const saved = localStorage.getItem(id);
+  if (saved && [...sel.options].some((o) => o.value === saved)) sel.value = saved;
+  sel.onchange = () => localStorage.setItem(id, sel.value);
+}
+const resources = () => ({
+  threads: Number($<HTMLSelectElement>("threads").value),
+  hash_mb: Number($<HTMLSelectElement>("hash").value),
+});
+
 const fenAt = (pos: number) => (pos === 0 ? game.start_fen : game.plies[pos - 1].fen_after);
 const say = (text: string, error = false) => {
   $("msg").textContent = text;
@@ -48,7 +63,7 @@ async function render() {
   $("players").textContent = ["White", "Black"].map((c) => game.headers.find(([k]) => k === c)?.[1]).filter(Boolean).join(" vs ");
   if (!evals[cur] && !analyzing) {
     // Live eval for manual play and unanalyzed games.
-    api.evalPosition(fen).then((e) => token === renderToken && renderEvalBar($("evalbar"), e)).catch(() => {});
+    api.evalPosition(fen, resources()).then((e) => token === renderToken && renderEvalBar($("evalbar"), e)).catch(() => {});
   }
 }
 
@@ -136,7 +151,7 @@ async function analyze() {
   resetAnalysis();
   setAnalyzing(true);
   say("");
-  await api.analyzeGame(game, Number($<HTMLSelectElement>("depth").value));
+  await api.analyzeGame(game, Number($<HTMLSelectElement>("depth").value), resources());
   render();
 }
 
