@@ -1,0 +1,11 @@
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2026.11.20"]
+[White "playerone"]
+[Black "playertwo"]
+[Result "1-0"]
+[TimeControl "600"]
+[ECO "C20"]
+[Link "https://www.chess.com/game/live/1"]
+
+1. e4 {[%clk 0:09:58.5]} 1... e5 {[%clk 0:09:57.1]} 2. Qh5 {[%clk 0:09:50]} 2... Nc6 {[%clk 0:09:40]} 3. Bc4 {[%clk 0:09:45]} 3... Nf6 {[%clk 0:09:30]} 4. Qxf7# {[%clk 0:09:44]} 1-0
