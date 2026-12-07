@@ -241,7 +241,12 @@ mod tests {
         let mut engine =
             Engine::spawn(std::path::Path::new(&std::env::var("STOCKFISH").unwrap())).unwrap();
         let no = AtomicBool::new(false);
-        for name in ["beginner.pgn", "beginner2.pgn", "hanging_queen.pgn"] {
+        for name in [
+            "real_scotch.pgn",
+            "beginner.pgn",
+            "beginner2.pgn",
+            "hanging_queen.pgn",
+        ] {
             let game = game::parse_pgn(
                 &std::fs::read_to_string(format!("tests/fixtures/{name}")).unwrap(),
             )

@@ -65,6 +65,20 @@ pub enum Fact {
 const LINE_PLIES: usize = 6;
 /// Material (in pawns) a line must win before a tactic is named.
 const TACTIC_GAIN: i32 = 2;
+/// An eval drop (centipawns, mover's view) big enough to confirm a fork, pin or hanging piece
+/// that starts the engine's line, even when the material only changes hands beyond the line we count.
+const BIG_DROP: i32 = 200;
+
+/// Centipawns from the given side's view, mates clamped.
+fn cp_for(score: Score, white: bool) -> i32 {
+    let cp = match score {
+        Score::Cp(c) => c.clamp(-1500, 1500),
+        Score::Mate(n) if n > 0 => 1500,
+        Score::Mate(n) if n < 0 => -1500,
+        Score::Mate(_) => 0,
+    };
+    if white { cp } else { -cp }
+}
 
 fn value(r: Role) -> i32 {
     match r {
@@ -278,8 +292,10 @@ pub fn explain(
     let swing = best_net - played_net;
     let best_first = before.pv.first().and_then(|u| parse(&pos, u));
     let reply = after_eval.pv.first().and_then(|u| parse(&pos_after, u));
-    let allowed = swing >= TACTIC_GAIN && played_net <= -TACTIC_GAIN;
-    let missed = swing >= TACTIC_GAIN && best_net >= TACTIC_GAIN;
+    let drop = cp_for(before.score, me.is_white()) - cp_for(after_eval.score, me.is_white());
+    let missed_material = swing >= TACTIC_GAIN && best_net >= TACTIC_GAIN;
+    let allowed = swing >= TACTIC_GAIN && played_net <= -TACTIC_GAIN || drop >= BIG_DROP;
+    let missed = missed_material || drop >= BIG_DROP;
 
     let mut facts = vec![];
     if let Score::Mate(n) = after_eval.score
@@ -315,7 +331,7 @@ pub fn explain(
     }
     if let (Some(m), Some(b)) = (best_first, &best_san)
         && let Some(victim) = m.capture()
-        && missed
+        && missed_material
     {
         facts.push(Fact::MissedCapture {
             piece: name(victim).into(),
@@ -366,10 +382,13 @@ pub fn explain(
         class,
         MoveClass::Mistake | MoveClass::Blunder | MoveClass::MissedWin
     );
-    if facts.is_empty() && serious && swing >= 1 {
+    // Only when the material roughly explains the eval drop; otherwise the count would understate it.
+    let tactic_found = !facts.is_empty();
+    if !tactic_found && serious && swing >= 1 && swing * 200 >= drop {
         facts.push(Fact::MaterialSwing { pawns: swing });
     }
-    if !played.is_castle() && lost_castling(&pos, &pos_after, me) {
+    let unexplained = serious && facts.is_empty();
+    if !played.is_castle() && !played.is_capture() && lost_castling(&pos, &pos_after, me) {
         facts.push(Fact::LostCastling);
     }
     if weakened_king(&pos, played, me) {
@@ -389,7 +408,10 @@ pub fn explain(
         better(&mut facts);
     }
 
-    let text: Vec<String> = facts.iter().map(sentence).collect();
+    let mut text: Vec<String> = facts.iter().map(sentence).collect();
+    if unexplained {
+        text.push("Your opponent has a strong reply here. Press \"Show opponent's best reply\" to see it.".into());
+    }
     (facts, text.join(" "))
 }
 
@@ -593,10 +615,33 @@ mod tests {
             fen,
             "d1g4",
             ev(Score::Cp(800), &["d1d2", "b4c6"]),
-            ev(Score::Cp(500), &["b4c2", "e1d2"]),
+            ev(Score::Cp(650), &["b4c2", "e1d2"]),
             Inaccuracy,
         );
         assert!(!has(&f, |x| matches!(x, Fact::AllowsFork { .. })), "{f:?}");
+    }
+
+    /// Real game, 12...Bg4: Stockfish's line only wins material after 6+ plies, but the eval swing confirms the fork.
+    #[test]
+    fn allows_fork_confirmed_by_eval() {
+        let fen = "r1bqkr2/ppp2pQp/8/3N2n1/8/8/PPP3PP/2KR1B1R b q - 3 12";
+        let f = facts(
+            fen,
+            "c8g4",
+            ev(Score::Cp(-496), &["c8d7", "h2h4", "g5e6"]),
+            ev(
+                Score::Cp(531),
+                &["d5c7", "d8c7", "f1b5", "g4d7", "d1d7", "c7d7"],
+            ),
+            MissedWin,
+        );
+        assert_eq!(
+            f[0],
+            Fact::AllowsFork {
+                san: "Nxc7+".into(),
+                targets: vec!["king on e8".into(), "rook on a8".into()]
+            }
+        );
     }
 
     #[test]
