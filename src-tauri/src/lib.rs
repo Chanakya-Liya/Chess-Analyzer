@@ -1,5 +1,6 @@
 mod analysis;
 mod engine;
+mod explain;
 mod game;
 
 use std::collections::HashMap;
@@ -62,6 +63,20 @@ fn legal_dests(fen: String) -> Result<HashMap<String, Vec<String>>, String> {
 #[tauri::command]
 fn play_move(fen: String, uci: String) -> Result<Ply, String> {
     game::play_move(&fen, &uci)
+}
+
+/// The positions along an engine line, for the "Show line" animation.
+#[tauri::command]
+fn play_line(fen: String, pv: Vec<String>) -> Result<Vec<Ply>, String> {
+    let mut fen = fen;
+    pv.iter()
+        .take(10)
+        .map(|uci| {
+            let ply = game::play_move(&fen, uci)?;
+            fen.clone_from(&ply.fen_after);
+            Ok(ply)
+        })
+        .collect()
 }
 
 #[tauri::command]
@@ -145,6 +160,7 @@ pub fn run() {
             parse_pgn,
             legal_dests,
             play_move,
+            play_line,
             eval_position,
             analyze_game,
             cancel_analysis

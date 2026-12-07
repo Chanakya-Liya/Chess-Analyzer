@@ -43,7 +43,7 @@ Stockfish is bundled as a Tauri sidecar (`bundle.externalBin`). It sits next to 
 
 ```bash
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-STOCKFISH=$PWD/binaries/stockfish-<target-triple> cargo test -- --ignored   # real engine tests
+STOCKFISH=$PWD/binaries/stockfish-<target-triple> cargo test -- --ignored --nocapture   # real engine tests; prints every explanation for the fixture games
 cd .. && npx tsc --noEmit
 ```
 
@@ -55,6 +55,7 @@ cd .. && npx tsc --noEmit
 4. Analyze: progress bar fills, badges appear, Cancel stops it quickly, a second Analyze works.
 5. Select a mistake: green arrow is the engine's best move, red arrow the move played. Click the graph to jump. "Next mistake" jumps to the next Mistake/Blunder/Missed win.
 6. A broken PGN shows a readable error.
+7. Select an analyzed move: the coach panel explains it in plain words (for example "Your queen on g4 is left unprotected"). "Show best line" / "Show opponent's best reply" plays the engine line on the board, then returns; Stop or any navigation ends it early.
 
 ## Measured
 

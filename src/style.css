@@ -23,7 +23,9 @@ body { margin: 0; background: #262626; color: #ddd; }
 .badge { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 11px; font-weight: bold; color: #fff; }
 .best { background: #4a9a4a; } .good { background: #777; } .inacc { background: #c9a227; }
 .mistake { background: #e58f2a; } .blunder { background: #ca3431; } .missed { background: #9b59b6; }
-#coach { min-height: 3em; background: #1e1e1e; padding: 6px; }
+#coach { min-height: 3em; background: #1e1e1e; padding: 6px; line-height: 1.4; }
+#coach .sub { color: #999; font-size: 0.9em; margin: 4px 0; }
+#line { color: #aaa; font-family: monospace; }
 #graph { width: 100%; height: 80px; cursor: pointer; }
 #controls, #analysis { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #pgn { height: 70px; resize: vertical; }
